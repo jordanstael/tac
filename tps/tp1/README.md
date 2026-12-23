@@ -1,87 +1,57 @@
-# TP1 : Exploration et enrichissement du corpus CAMille
+# TP1 : Web scraping et APIs sur le corpus CAMille
 
-### 1. Présentation du travail
+## 1. Présentation
 
-Dans le cadre du TP1 de Traitement automatique de corpus, nous avons travaillé sur le corpus CAMille. L'objectif était de récupérer automatiquement les documents PDF à partir du site web du cours, puis d'explorer leur contenu.
+Ce TP poursuit deux objectifs :
 
-Pour cette activité, nous avons utilisé Python et les bibliothèques Requests, BeautifulSoup et PyMuPDF.
+1. récupérer automatiquement les 51 fichiers PDF du corpus CAMille par web scraping, puis explorer ces documents ;
+2. enrichir le corpus en interrogeant une API publique.
 
-### 2. Récupération automatique des documents
+Les deux notebooks se trouvent dans ce dossier. Ils sont adaptés des notebooks du cours (`module1/s3_scrape.ipynb` et `module1/s2_api.ipynb`), qui restent intacts.
 
-Nous avons adapté le notebook `s3_scrape.ipynb` afin d'extraire automatiquement les liens vers les documents PDF du site CAMille.
+## 2. Scraping des 51 PDF (`s3_scrape.ipynb`)
 
-Le programme a identifié 51 liens PDF. Il permet également de télécharger les documents manquants et de vérifier si les fichiers sont déjà présents dans le dossier `data/pdf`, afin d'éviter les téléchargements inutiles.
+**Méthode.** Le notebook télécharge la page https://max.de.wilde.web.ulb.be/camille/ avec Requests, repère les liens vers des PDF avec BeautifulSoup, puis télécharge chaque fichier dans `data/pdf`. Pour respecter le serveur, il s'identifie (en-tête `User-Agent`) et attend une seconde entre deux téléchargements. Il ne télécharge pas un fichier déjà présent, et il vérifie que chaque fichier reçu est un vrai PDF.
 
-Lors de notre test, les 51 documents étaient déjà présents. Le programme n'a donc effectué aucun nouveau téléchargement et n'a signalé aucune erreur.
+**Résultats.**
+- La page contient bien **51 liens** vers des PDF, et les 51 fichiers sont présents et valides.
+- Les fichiers étaient déjà présents, donc le notebook démontre le téléchargement autrement : il télécharge trois PDF dans un dossier temporaire et vérifie qu'ils sont identiques aux originaux (même empreinte SHA-256).
 
-### 3. Exploration du corpus
+## 3. Exploration du corpus
 
-**Longueur des documents**
+L'exploration porte sur les 51 fichiers, avec PyMuPDF :
 
-L'analyse des 51 fichiers PDF avec PyMuPDF a montré que chaque document contient une seule page. Le corpus comprend donc 51 documents et 51 pages au total.
+- chaque document est **une seule page** de journal, très dense : **6 989 mots** en médiane, de 2 100 à 10 536 mots ;
+- le corpus couvre **1836 à 1950** et **17 journaux**, avec 3 pages par journal ;
+- les 51 pages semblent **en français**. La méthode compte des mots très courants en français et en néerlandais : elle reste approximative ;
+- **l'OCR est de qualité variable** : en moyenne, seuls **64 %** des mots sont formés uniquement de lettres (42 % pour certaines pages). Les extraits montrent de nombreuses erreurs, par exemple « diplCmo d'institairke » pour « diplôme d'institutrice ».
 
-**Langue des documents**
+## 4. Enrichissement avec l'API Wikidata (`s2_api.ipynb`)
 
-L'examen des extraits textuels de cinq documents indique que ceux-ci sont principalement rédigés en français. Cependant, certaines erreurs de reconnaissance rendent des passages difficiles à lire.
+**Choix de l'API.** Le cours utilise Nominatim et REST Countries. Nous avons choisi une autre API de la liste [public-apis](https://github.com/public-apis/public-apis) (catégorie *Open Data*) : [Wikidata](https://www.wikidata.org/w/api.php?action=help), la base de connaissances libre de Wikimedia. Elle est gratuite, ne demande pas de clé pour la lecture, et relie chaque lieu, personne ou organisation à un identifiant unique (par exemple `Q12887` pour Schaerbeek). C'est utile pour un corpus historique, car cela permet de relier un mot du journal à une entité précise.
 
-**Thématiques observées**
+**Méthode.**
+1. extraction du texte des 51 PDF avec PyMuPDF ;
+2. détection automatique des lieux avec le modèle français de spaCy, puis retrait des faux lieux (« Etat », « Nord », « Belge »...) ;
+3. recherche des 20 lieux les plus cités dans Wikidata, avec une règle de choix en cas de noms ambigus ;
+4. vérification humaine des correspondances ;
+5. enregistrement dans `camille_lieux_wikidata.csv` et carte des lieux européens (`carte_lieux_camille.png`).
 
-Les extraits examinés abordent plusieurs sujets, notamment l'éducation, la politique, les faits divers, les transports et le commerce.
+**Résultats.** Les 20 lieux sont reliés à une entité Wikidata, avec leur description, leur pays, leurs coordonnées et leur population actuelle. Les lieux les plus cités sont belges (Bruxelles : 175 mentions dans 37 documents ; puis Liège, Anvers, Namur, Charleroi). Les grandes puissances voisines sont aussi très présentes (Paris, Allemagne, Londres). Le Congo apparaît dans 14 documents, de 1895 à 1949.
 
-**Qualité de l'OCR**
+**Limites.**
+- **Les noms ambigus.** Un premier essai reliait « Charleroi » à une localité de Pennsylvanie et « Mons » à une commune du Var. Il a fallu une règle adaptée à la presse belge, puis une correction manuelle pour « Congo » (relié d'abord à la république de Brazzaville). Le lien « Amérique » → États-Unis reste incertain.
+- **Wikidata décrit le monde actuel.** Les populations datent de 2018 à 2026, et les dates de création des pays correspondent aux États actuels (Allemagne : 1949, Italie : 1946).
+- **La détection des lieux dépend de l'OCR**, qui déforme une partie des noms.
+- **Le service limite les requêtes** : il refuse les appels trop rapprochés (code 429), donc le programme attend et réessaie.
 
-Les textes extraits présentent de nombreuses erreurs de reconnaissance de caractères. Certains mots sont déformés, des lettres sont remplacées et des passages sont difficilement compréhensibles.
+## 5. Fichiers
 
-Ces erreurs peuvent compliquer les traitements automatiques, notamment la recherche de mots, l'analyse lexicale et l'identification d'entités nommées.
+| Fichier | Contenu |
+|---|---|
+| `s3_scrape.ipynb` | scraping des 51 PDF, vérification et exploration du corpus |
+| `s2_api.ipynb` | détection des lieux et enrichissement avec l'API Wikidata |
+| `camille_lieux_wikidata.csv` | les 20 lieux enrichis (identifiant Wikidata, pays, coordonnées, population...) |
+| `carte_lieux_camille.png` | carte des lieux européens les plus cités |
 
-### 4. Conclusion
-
-Cette première exploration montre que les 51 documents PDF du corpus CAMille sont accessibles et qu'une couche textuelle peut être extraite des cinq documents examinés.
-
-Cependant, la qualité de cette couche textuelle est variable et comporte de nombreuses erreurs. Un travail de nettoyage ou de correction pourrait être nécessaire avant de réaliser certaines analyses linguistiques.
-
-Les observations concernant les langues, les thématiques et la qualité de l'OCR reposent sur cinq documents et ne peuvent pas encore être généralisées à l'ensemble du corpus.
-
-## Enrichissement géographique avec l'API Nominatim
-
-Dans le cadre de ce TP1, nous avons utilisé l'API Nominatim d'OpenStreetMap afin d'enrichir les informations géographiques présentes dans le corpus CAMille.
-
-L'objectif est d'associer des coordonnées géographiques à certains noms de lieux mentionnés dans les documents historiques.
-
-### Méthodologie
-
-Le traitement a été réalisé en plusieurs étapes :
-
-1. Extraction du texte d'un document PDF du corpus CAMille avec la bibliothèque Python `pymupdf`.
-2. Recherche de noms de villes à partir d'une liste prédéfinie et d'expressions régulières.
-3. Interrogation de l'API Nominatim pour récupérer les coordonnées géographiques des villes détectées.
-4. Enregistrement des résultats dans un fichier CSV.
-
-### Résultats obtenus
-
-L'analyse du document `KB_JB230_1892-08-07_01-0003.pdf` a permis de détecter quatre villes : Bruxelles, Schaerbeek, Anvers et Gand.
-
-Les quatre villes ont été enrichies avec leurs coordonnées géographiques grâce à l'API Nominatim.
-
-Les résultats sont disponibles dans le fichier `camille_lieux_geographiques.csv`, qui contient les colonnes suivantes :
-
-- `document` : nom du document PDF analysé ;
-- `lieu` : nom de la ville détectée ;
-- `latitude` : latitude obtenue grâce à l'API ;
-- `longitude` : longitude obtenue grâce à l'API ;
-- `nom_complet` : nom géographique complet renvoyé par Nominatim.
-
-### Limites de la méthode
-
-Cette première expérimentation présente certaines limites. La recherche repose sur une liste prédéfinie de villes et ne permet donc pas de détecter automatiquement tous les lieux du corpus.
-
-De plus, les erreurs de reconnaissance optique des caractères (OCR) peuvent empêcher l'identification de certains noms géographiques. Une correspondance textuelle ne garantit pas non plus que le nom détecté désigne effectivement un lieu.
-
-Enfin, les coordonnées fournies par Nominatim correspondent à des données géographiques actuelles et ne représentent pas nécessairement la situation historique des lieux mentionnés dans les documents.
-
-### Fichiers du TP1
-
-- `s3_scrape.ipynb` : automatisation du téléchargement des documents PDF du corpus CAMille.
-- `s2_api.ipynb` : extraction des noms de villes et enrichissement géographique avec l'API Nominatim.
-- `camille_lieux_geographiques.csv` : fichier contenant les résultats de l'enrichissement.
-- `README.md` : documentation du travail réalisé.
+L'ancien fichier `camille_lieux_geographiques.csv`, produit avec Nominatim, a été retiré : il reposait sur l'API du cours.
